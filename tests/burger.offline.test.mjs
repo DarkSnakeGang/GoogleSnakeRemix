@@ -1,5 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const burgerSrc = readFileSync(path.join(root, "../src/BurgerInit.js"), "utf8");
+const catSrc = readFileSync(path.join(root, "../src/CatInit.js"), "utf8");
+const mexicoSrc = readFileSync(path.join(root, "../src/MexicoInit.js"), "utf8");
 
 /** Mirrors BurgerInit burger_timer_roll / burger_late_game formulas. */
 function timerRoll(width, height, snakeLength) {
@@ -23,6 +31,21 @@ function updateGrey(timer, timerMax) {
 }
 
 describe("burger formulas (offline)", () => {
+  it("v14 win stays Za + uj, and a full poison board is rechecked after the tick", () => {
+    assert.match(burgerSrc, /game\.Za\s*=\s*true/);
+    assert.match(burgerSrc, /game\.uj\s*=\s*true/);
+    assert.match(burgerSrc, /burger_win_if_no_legal_spawn/);
+    assert.match(
+      burgerSrc,
+      /if \(!window\.burger_ended\(game\)\) window\.burger_win_if_no_legal_spawn\(game\)/
+    );
+    // Cat and Mexico already use the same native pair.
+    assert.match(catSrc, /game\.Za\s*=\s*true/);
+    assert.match(catSrc, /game\.uj\s*=\s*true/);
+    assert.match(mexicoSrc, /game\.Za\s*=\s*true/);
+    assert.match(mexicoSrc, /game\.uj\s*=\s*true/);
+  });
+
   it("small 10×9: base 12 (−7), +1 with length until half board, then −1", () => {
     assert.equal(timerRoll(10, 9, 0), 12);
     assert.equal(timerRoll(10, 9, 1), 13);

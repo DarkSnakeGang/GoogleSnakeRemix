@@ -41,6 +41,14 @@ const newMatch = [
 ].join(nl);
 
 if (!text.includes(oldMatch)) {
+  // Upstream MoreMenu now injects custom speed on speedFunction itself.
+  if (
+    text.includes("const replacePoint = speedFunction.match(") &&
+    text.includes("code = code.assertReplace(speedFunction,")
+  ) {
+    console.log("already current: MoreMenu speed inject uses speedFunction");
+    process.exit(0);
+  }
   console.error("patch_moremenu_speed: replacePoint match site not found");
   process.exit(1);
 }

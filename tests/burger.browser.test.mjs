@@ -608,13 +608,14 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
         a.burgerTimer = 1;
         a.burgerTimerMax = 5;
         g.uj = false;
-        g.lj = false;
+        g.Za = false;
+        window.__burgerStartOk = true;
         window.burger_tick_logic();
-        const won = !!(g.uj || g.lj);
         const freshLeft = g.oa.ka.filter((x) => !x.Bea).length;
         window.burger_find_spawn_pos = orig;
         return {
-          won,
+          Za: !!g.Za,
+          uj: !!g.uj,
           freshLeft,
           poison: g.oa.ka.filter((x) => x.Bea).length,
           late: window.burger_late_game(g),
@@ -624,7 +625,190 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
       assert.equal(result.late, true);
       assert.equal(result.freshLeft, 0);
       assert.equal(result.poison, 1);
-      assert.equal(result.won, true, JSON.stringify(result));
+      assert.equal(result.Za, true, JSON.stringify(result));
+      assert.equal(result.uj, true, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  async function packBoard(page, { fresh = 0, poison = 5, timerFresh = 1, timerPoison = 50, coverAppleCells = false }) {
+    return page.evaluate(
+      ({ fresh, poison, timerFresh, timerPoison, coverAppleCells }) => {
+        const g = window.__remixGame;
+        const box = g.ka.oa;
+        const W = box.width;
+        const H = box.height;
+        const spots = [];
+        for (let i = 0; i < fresh + poison; i++) spots.push({ x: i, y: 0 });
+        const appleKeys = new Set(spots.map((p) => (p.x << 16) | p.y));
+        const body = [];
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const k = (x << 16) | y;
+            if (!coverAppleCells && appleKeys.has(k)) continue;
+            body.push({ x, y });
+          }
+        }
+        g.Yc.ka = body;
+        g.oa.ka.length = 0;
+        spots.forEach((p, i) => {
+          const isFresh = i < fresh;
+          const t = isFresh ? timerFresh : timerPoison;
+          g.oa.ka.push({
+            pos: { x: p.x, y: p.y },
+            Bea: !isFresh,
+            burgerTimer: t,
+            burgerTimerMax: t,
+          });
+        });
+        g.uj = false;
+        g.Za = false;
+        window.__burgerStartOk = true;
+        window.burger_tick_logic();
+        const legal = window.burger_find_spawn_pos(g);
+        return {
+          Za: !!g.Za,
+          uj: !!g.uj,
+          fresh: g.oa.ka.filter((a) => !a.Bea).length,
+          poison: g.oa.ka.filter((a) => a.Bea).length,
+          len: g.oa.ka.length,
+          legal: legal && { x: legal.x, y: legal.y },
+        };
+      },
+      { fresh, poison, timerFresh, timerPoison, coverAppleCells }
+    );
+  }
+
+  it("all poison on a packed board wins on the next tick", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 21, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.FIVE, size: SIZE.SMALL });
+      const result = await packBoard(h.page, { fresh: 0, poison: 5, timerPoison: 50 });
+      assert.equal(result.fresh, 0, JSON.stringify(result));
+      assert.equal(result.legal, null, JSON.stringify(result));
+      assert.equal(result.Za, true, JSON.stringify(result));
+      assert.equal(result.uj, true, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("last fresh apple expires with no room and wins", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 22, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.FIVE, size: SIZE.SMALL });
+      const result = await packBoard(h.page, {
+        fresh: 1,
+        poison: 4,
+        timerFresh: 1,
+        timerPoison: 50,
+      });
+      assert.equal(result.fresh, 0, JSON.stringify(result));
+      assert.equal(result.poison, 5, JSON.stringify(result));
+      assert.equal(result.Za, true, JSON.stringify(result));
+      assert.equal(result.uj, true, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("poison despawn on a board the snake already fills still wins", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 23, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.FIVE, size: SIZE.SMALL });
+      const result = await packBoard(h.page, {
+        fresh: 0,
+        poison: 5,
+        timerPoison: 1,
+        coverAppleCells: true,
+      });
+      assert.equal(result.len, 0, JSON.stringify(result));
+      assert.equal(result.legal, null, JSON.stringify(result));
+      assert.equal(result.Za, true, JSON.stringify(result));
+      assert.equal(result.uj, true, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("all poison with a free cell does not win", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 24, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.ONE, size: SIZE.SMALL });
+      const result = await h.page.evaluate(() => {
+        const g = window.__remixGame;
+        window.__burgerStartOk = true;
+        const a = g.oa.ka[0];
+        a.Bea = true;
+        a.burgerTimer = 40;
+        a.burgerTimerMax = 40;
+        g.uj = false;
+        g.Za = false;
+        window.burger_tick_logic();
+        return {
+          Za: !!g.Za,
+          uj: !!g.uj,
+          fresh: g.oa.ka.filter((x) => !x.Bea).length,
+          legal: !!window.burger_find_spawn_pos(g),
+        };
+      });
+      assert.equal(result.fresh, 0, JSON.stringify(result));
+      assert.equal(result.legal, true, JSON.stringify(result));
+      assert.equal(result.Za, false, JSON.stringify(result));
+      assert.equal(result.uj, false, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("despawn that frees a cell does not win", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 25, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.ONE, size: SIZE.SMALL });
+      const result = await h.page.evaluate(() => {
+        const g = window.__remixGame;
+        const box = g.ka.oa;
+        const W = box.width;
+        const H = box.height;
+        const fx = W - 1;
+        const fy = H - 1;
+        const body = [];
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            if (x === fx && y === fy) continue;
+            body.push({ x, y });
+          }
+        }
+        g.Yc.ka = body;
+        g.oa.ka.length = 1;
+        const a = g.oa.ka[0];
+        a.pos = { x: fx, y: fy };
+        a.Bea = true;
+        a.burgerTimer = 1;
+        a.burgerTimerMax = 5;
+        g.uj = false;
+        g.Za = false;
+        window.__burgerStartOk = true;
+        window.burger_tick_logic();
+        const legal = window.burger_find_spawn_pos(g);
+        return {
+          Za: !!g.Za,
+          uj: !!g.uj,
+          len: g.oa.ka.length,
+          legal: legal && { x: legal.x, y: legal.y },
+          expect: { x: fx, y: fy },
+        };
+      });
+      assert.equal(result.len, 0, JSON.stringify(result));
+      assert.deepEqual(result.legal, result.expect, JSON.stringify(result));
+      assert.equal(result.Za, false, JSON.stringify(result));
+      assert.equal(result.uj, false, JSON.stringify(result));
     } finally {
       await h.close();
     }
