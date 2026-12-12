@@ -211,45 +211,70 @@ window.BurgerMod.alterSnakeCode = function (code) {
     return L >= box.width * box.height - 5;
   };
 
+  window.burger_pos_key = function burger_pos_key(p) {
+    return (p.x << 16) | (p.y & 65535);
+  };
+
+  // Snake segments and every apple. Native Tb can still return one of these,
+  // and a refused qaF used to fall through to __h7, which forced a fresh
+  // apple onto the cell anyway. That replacement counted as fresh, so the
+  // expire-time win never ran.
+  window.burger_occupied_keys = function burger_occupied_keys(game) {
+    const occupied = new Set();
+    const keyOf = window.burger_pos_key;
+    if (game && game.oa && game.oa.ka) {
+      for (let i = 0; i < game.oa.ka.length; i++) {
+        const s = game.oa.ka[i];
+        if (s && s.x != null && s.y != null) occupied.add(keyOf(s));
+      }
+    }
+    if (game && game.wa && game.wa.ka) {
+      for (let i = 0; i < game.wa.ka.length; i++) {
+        const a = game.wa.ka[i];
+        if (a && a.pos && a.pos.x != null && a.pos.y != null) {
+          occupied.add(keyOf(a.pos));
+        }
+      }
+    }
+    return occupied;
+  };
+
   // Pick a legal free cell for a new fresh fruit. Returns null if none.
   window.burger_find_spawn_pos = function burger_find_spawn_pos(game) {
-    if (!game || typeof game.Tb !== "function") return null;
+    if (!game) return null;
     const board = game.ka;
     const box = board && board.oa;
     if (!box) return null;
     const late = window.burger_late_game(game);
     const banned = late ? window.burger_head_neighbor_keys(game) : null;
-    const keyOf = function (p) {
-      return (p.x << 16) | (p.y & 65535);
+    const keyOf = window.burger_pos_key;
+    const occupied = window.burger_occupied_keys(game);
+    const legal = function (p) {
+      if (!p || p.x == null || p.y == null) return false;
+      if (p.x < 0 || p.y < 0 || p.x >= box.width || p.y >= box.height) {
+        return false;
+      }
+      const k = keyOf(p);
+      if (occupied.has(k)) return false;
+      if (banned && banned.has(k)) return false;
+      return true;
     };
     // Prefer native free-cell picker (spawn radius / occupancy), then filter.
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const p = game.Tb(null, 2);
-      if (!p) break;
-      if (
-        p.x >= 0 &&
-        p.y >= 0 &&
-        p.x < box.width &&
-        p.y < box.height &&
-        (!banned || !banned.has(keyOf(p)))
-      ) {
-        return p;
+    // A throw here used to abort the tick after the apple was already poison,
+    // so the win check below never ran.
+    if (typeof game.Tb === "function") {
+      try {
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const p = game.Tb(null, 2);
+          if (!p) break;
+          if (legal(p)) return p;
+        }
+      } catch (err) {
+        console.error("BurgerMod: native spawn search failed", err);
       }
     }
     // Exhaustive scan fallback (still respect late-game ban).
-    const occupied = new Set();
-    if (game.oa && game.oa.ka) {
-      for (let i = 0; i < game.oa.ka.length; i++) {
-        const s = game.oa.ka[i];
-        if (s) occupied.add(keyOf(s));
-      }
-    }
-    if (game.wa && game.wa.ka) {
-      for (let i = 0; i < game.wa.ka.length; i++) {
-        const a = game.wa.ka[i];
-        if (a && a.pos) occupied.add(keyOf(a.pos));
-      }
-    }
+    // occupied is already built above.
     const candidates = [];
     for (let x = 0; x < box.width; x++) {
       for (let y = 0; y < box.height; y++) {
@@ -270,11 +295,32 @@ window.BurgerMod.alterSnakeCode = function (code) {
     try {
       if (typeof ybF !== "undefined" && ybF.WIN) ybF.WIN.play();
     } catch (_e) {}
+    // Native v12 all-apples win is ub + lj. lj alone is death (Ec).
     game.ub = true;
     game.lj = true;
     try {
       if (typeof vdF === "function") vdF(game.menu, 1400, game.Oh);
     } catch (_e2) {}
+  };
+
+  // No fresh apple left and nowhere legal to put one. That is an all-apples
+  // win even when the expire-time `!spawned` check already missed it.
+  window.burger_win_if_no_legal_spawn = function burger_win_if_no_legal_spawn(
+    game
+  ) {
+    if (!game || game.lj) return false;
+    const apples = game.wa && game.wa.ka;
+    if (window.burger_fresh_count(apples) !== 0) return false;
+    let pos = null;
+    try {
+      pos = window.burger_find_spawn_pos(game);
+    } catch (err) {
+      console.error("BurgerMod: spawn search failed", err);
+      pos = null;
+    }
+    if (pos) return false;
+    window.burger_trigger_win(game);
+    return true;
   };
 
   // Type index of Pudding's skull sprite, the one its "Skull Poison Fruit"
@@ -328,13 +374,22 @@ window.BurgerMod.alterSnakeCode = function (code) {
     // Pass sequenceNumber through so Tally replacements stay on the open index.
     if (typeof window.__qaF === "function") {
       const before = mgr.ka.length;
-      window.__qaF(mgr, pos, void 0, true, sequenceNumber, true);
+      try {
+        window.__qaF(mgr, pos, void 0, true, sequenceNumber, true);
+      } catch (err) {
+        console.error("BurgerMod: qaF failed", err);
+      }
       if (mgr.ka.length > before) {
         const last = mgr.ka[mgr.ka.length - 1];
         last.nla = false;
         if (sequenceNumber !== undefined) last.sequenceNumber = sequenceNumber;
         window.burger_assign_timer(last, game);
         return true;
+      }
+      // qaF refused the cell. __h7 would still push a fresh apple and make
+      // spawn look successful, so the expire win check never saw freshLeft 0.
+      if (window.burger_occupied_keys(game).has(window.burger_pos_key(pos))) {
+        return false;
       }
     }
     if (typeof window.__h7 === "function") {
@@ -357,14 +412,18 @@ window.BurgerMod.alterSnakeCode = function (code) {
   };
 
   // Expire one fresh apple to poison, then try to spawn a replacement.
+  // Win from the board afterwards: `!spawned && freshLeft === 0` missed when
+  // spawn threw (the tick hook only logs) or when a replacement was forced
+  // onto a cell that was not actually free and then did not stick.
   window.burger_expire_apple = function burger_expire_apple(game, apple) {
     const seq = apple && apple.sequenceNumber;
     window.burger_make_poison(apple, game);
-    const spawned = window.burger_spawn_fresh(game, seq);
-    const freshLeft = window.burger_fresh_count(game.wa.ka);
-    if (!spawned && freshLeft === 0) {
-      window.burger_trigger_win(game);
+    try {
+      window.burger_spawn_fresh(game, seq);
+    } catch (err) {
+      console.error("BurgerMod: spawn failed", err);
     }
+    window.burger_win_if_no_legal_spawn(game);
   };
 
   // Poison timer ran out — just remove it (no replacement, no indicator).
@@ -432,6 +491,9 @@ window.BurgerMod.alterSnakeCode = function (code) {
       if (a.nla) window.burger_despawn_poison(game, a);
       else window.burger_expire_apple(game, a);
     }
+    // After every expiry and poison despawn. A board that is already all
+    // poison with nowhere to spawn never re-entered burger_expire_apple.
+    if (!game.lj) window.burger_win_if_no_legal_spawn(game);
   };
 
   // Poisons are no longer cleared on fresh eat — they keep their own timers.

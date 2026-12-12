@@ -154,7 +154,7 @@ export async function launchHarness(opts = {}) {
     }
   );
 
-  await page.goto("https://googlesnakemods.com/v/current/", {
+  await page.goto(process.env.SNAKE_BASE_URL || "https://googlesnakemods.com/v/current/", {
     waitUntil: "domcontentloaded",
     timeout: 120000,
   });

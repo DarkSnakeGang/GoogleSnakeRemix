@@ -1,5 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const burgerSrc = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), "../BurgerInit.js"),
+  "utf8"
+);
 
 /** Mirrors BurgerInit burger_timer_roll / burger_late_game formulas. */
 function timerRoll(width, height, snakeLength) {
@@ -23,6 +31,13 @@ function updateGrey(timer, timerMax) {
 }
 
 describe("burger formulas (offline)", () => {
+  it("v12 win stays ub + lj, and a full poison board is rechecked after the tick", () => {
+    assert.match(burgerSrc, /game\.ub\s*=\s*true/);
+    assert.match(burgerSrc, /game\.lj\s*=\s*true/);
+    assert.match(burgerSrc, /burger_win_if_no_legal_spawn/);
+    assert.match(burgerSrc, /if \(!game\.lj\) window\.burger_win_if_no_legal_spawn\(game\)/);
+  });
+
   it("small 10×9: base 12 (−7), +1 with length until half board, then −1", () => {
     assert.equal(timerRoll(10, 9, 0), 12);
     assert.equal(timerRoll(10, 9, 1), 13);
