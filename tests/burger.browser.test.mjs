@@ -266,19 +266,33 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
     const h = await launchHarness({ seed: 12, headless: true });
     try {
       await h.start({ mode: "burger", count: COUNT.ONE, size: SIZE.NORMAL });
-      await h.page.evaluate(() => {
-        // Freeze movement so this tick only ages/expires timers.
-        window.__remixGame.oa.direction = "NONE";
-        const a = window.__remixGame.wa.ka[0];
+      // Timer, tick, and read happen in one turn. The live loop can otherwise
+      // burn the poison's inherited lifetime before a later state() call.
+      const s = await h.page.evaluate(() => {
+        const g = window.__remixGame;
+        window.__burgerStartOk = true;
+        g.oa.direction = "NONE";
+        const a = g.wa.ka[0];
         a.burgerTimer = 1;
         a.burgerTimerMax = 20;
+        g.tick();
+        return {
+          apples: g.wa.ka.map((apple) => ({
+            Oka: !!(apple.Oka || apple.nla),
+            burgerTimer: apple.burgerTimer,
+            burgerTimerMax: apple.burgerTimerMax,
+            burgerGrey: apple.burgerGrey || 0,
+          })),
+          snakeLen: g.oa.ka.length,
+          ja: g.oa.Ja,
+          nj: !!g.nj,
+          ub: !!g.ub,
+        };
       });
-      await h.tick(1);
-      const s = await h.state();
       const poisons = s.apples.filter((a) => a.Oka);
       const fresh = s.apples.filter((a) => !a.Oka);
-      assert.equal(poisons.length, 1, "expired fruit becomes poison");
-      assert.equal(fresh.length, 1, "replacement fresh spawned");
+      assert.equal(poisons.length, 1, "expired fruit becomes poison: " + JSON.stringify(s));
+      assert.equal(fresh.length, 1, "replacement fresh spawned: " + JSON.stringify(s));
       assert.equal(
         poisons[0].burgerTimer,
         20,
@@ -286,7 +300,7 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
       );
       assert.equal(poisons[0].burgerTimerMax, 20);
       assert.equal(poisons[0].burgerGrey || 0, 0, "poison has no grey indicator");
-      const expected = 25 + s.snake.length;
+      const expected = 25 + s.snakeLen;
       assert.equal(
         fresh[0].burgerTimer,
         expected,
@@ -296,7 +310,8 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
         !(s.ja >= 8),
         "expiry must not stun the snake: ja=" + s.ja
       );
-      assert.equal(!!s.nj, false, "expiry must not false-win");
+      assert.equal(s.nj, false, "expiry must not false-win");
+      assert.equal(s.ub, false, "expiry with room is not an all-apples win");
     } finally {
       await h.close();
     }
@@ -309,6 +324,7 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
       await h.start({ mode: "burger", count: COUNT.THREE, size: SIZE.NORMAL });
       // Force one expire so a poison piles up; leave another fresh mid-timer.
       await h.page.evaluate(() => {
+        window.__burgerStartOk = true;
         window.__remixGame.oa.direction = "NONE";
         const fresh = window.__remixGame.wa.ka.filter((x) => !x.Oka);
         fresh[0].burgerTimer = 1;
@@ -406,11 +422,12 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
     try {
       await h.start({ mode: "burger", count: COUNT.ONE, size: SIZE.NORMAL });
       await h.page.evaluate(() => {
+        window.__burgerStartOk = true;
         const a = window.__remixGame.wa.ka[0];
         a.burgerTimer = 1;
         a.burgerTimerMax = 10;
+        window.__remixGame.tick();
       });
-      await h.tick(1);
 
       const info = await h.page.evaluate(() => {
         const fruits = window.new_fruit;
@@ -456,16 +473,15 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
     const h = await launchHarness({ seed: 13, headless: true });
     try {
       await h.start({ mode: "burger", count: COUNT.FIVE, size: SIZE.NORMAL });
-      await h.page.evaluate(() => {
-        for (const a of window.__remixGame.wa.ka.slice(0, 3)) {
+      const eaten = await h.page.evaluate(() => {
+        const g = window.__remixGame;
+        window.__burgerStartOk = true;
+        for (const a of g.wa.ka.slice(0, 3)) {
           a.burgerTimer = 1;
           a.burgerTimerMax = 10;
         }
-      });
-      await h.tick(1);
-
-      const eaten = await h.page.evaluate(() => {
-        const g = window.__remixGame;
+        // Expire before the live loop can despawn those poisons.
+        g.tick();
         const head = g.oa.ka[0];
         const dir = g.oa.direction || "RIGHT";
         const next = { x: head.x, y: head.y };
@@ -533,32 +549,30 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
     const h = await launchHarness({ seed: 19, headless: true });
     try {
       await h.start({ mode: "burger", count: COUNT.ONE, size: SIZE.NORMAL });
-      await h.page.evaluate(() => {
-        const a = window.__remixGame.wa.ka[0];
+      const s = await h.page.evaluate(() => {
+        const g = window.__remixGame;
+        window.__burgerStartOk = true;
+        const a = g.wa.ka[0];
         a.burgerTimer = 1;
         a.burgerTimerMax = 10;
+        g.tick();
+        const afterExpire = {
+          poison: g.wa.ka.filter((x) => x.Oka).length,
+          fresh: g.wa.ka.filter((x) => !x.Oka).length,
+        };
+        const p = g.wa.ka.find((x) => x.Oka);
+        if (p) p.burgerTimer = 1;
+        g.tick();
+        return {
+          afterExpire,
+          poison: g.wa.ka.filter((x) => x.Oka).length,
+          fresh: g.wa.ka.filter((x) => !x.Oka).length,
+        };
       });
-      await h.tick(1);
-      let s = await h.state();
-      assert.equal(s.apples.filter((a) => a.Oka).length, 1);
-      assert.equal(s.apples.filter((a) => !a.Oka).length, 1);
-
-      await h.page.evaluate(() => {
-        const p = window.__remixGame.wa.ka.find((a) => a.Oka);
-        p.burgerTimer = 1;
-      });
-      await h.tick(1);
-      s = await h.state();
-      assert.equal(
-        s.apples.filter((a) => a.Oka).length,
-        0,
-        "poison despawned when its timer hit zero"
-      );
-      assert.equal(
-        s.apples.filter((a) => !a.Oka).length,
-        1,
-        "fresh fruit left alone"
-      );
+      assert.equal(s.afterExpire.poison, 1, JSON.stringify(s));
+      assert.equal(s.afterExpire.fresh, 1, JSON.stringify(s));
+      assert.equal(s.poison, 0, "poison despawned when its timer hit zero");
+      assert.equal(s.fresh, 1, "fresh fruit left alone");
     } finally {
       await h.close();
     }
@@ -569,14 +583,39 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
     const h = await launchHarness({ seed: 14, headless: true });
     try {
       await h.start({ mode: "burger", count: COUNT.ONE, size: SIZE.NORMAL });
-      await h.page.evaluate(() => {
-        const a = window.__remixGame.wa.ka[0];
+      const eat = await h.page.evaluate(() => {
+        const g = window.__remixGame;
+        window.__burgerStartOk = true;
+        const a = g.wa.ka[0];
         a.burgerTimer = 1;
         a.burgerTimerMax = 10;
+        g.tick();
+        const poison = g.wa.ka.find((apple) => apple && apple.Oka);
+        if (!poison) return { ok: false, reason: "no poison" };
+        const head = g.oa.ka[0];
+        const dir = g.oa.direction || "RIGHT";
+        const next = { x: head.x, y: head.y };
+        if (dir === "RIGHT") next.x += 1;
+        else if (dir === "LEFT") next.x -= 1;
+        else if (dir === "UP") next.y -= 1;
+        else if (dir === "DOWN") next.y += 1;
+        poison.pos.x = next.x;
+        poison.pos.y = next.y;
+        const beforeScore = g.Sh;
+        const beforeLen = g.oa.Ta;
+        const beforePoisons = g.wa.ka.filter((apple) => apple.Oka).length;
+        g.tick();
+        return {
+          ok: true,
+          scoreBefore: beforeScore,
+          scoreAfter: g.Sh,
+          lenBefore: beforeLen,
+          lenAfter: g.oa.Ta,
+          beforePoisons,
+          afterPoisons: g.wa.ka.filter((apple) => apple.Oka).length,
+          ja: g.oa.Ja,
+        };
       });
-      await h.tick(1);
-
-      const eat = await eatPoisonAhead(h.page);
       assert.equal(eat.ok, true, JSON.stringify(eat));
       assert.equal(eat.scoreAfter, eat.scoreBefore, "poison does not score");
       assert.equal(eat.lenAfter, eat.lenBefore, "poison does not grow/shorten");
@@ -609,12 +648,14 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
         a.burgerTimerMax = 5;
         g.nj = false;
         g.lj = false;
+        g.ub = false;
+        window.__burgerStartOk = true;
         window.burger_tick_logic();
-        const won = !!(g.nj || g.lj);
         const freshLeft = g.wa.ka.filter((x) => !x.Oka).length;
         window.burger_find_spawn_pos = orig;
         return {
-          won,
+          ub: !!g.ub,
+          nj: !!g.nj,
           freshLeft,
           poison: g.wa.ka.filter((x) => x.Oka).length,
           late: window.burger_late_game(g),
@@ -624,7 +665,195 @@ describe("burger mode (browser)", { skip: !runBrowser }, () => {
       assert.equal(result.late, true);
       assert.equal(result.freshLeft, 0);
       assert.equal(result.poison, 1);
-      assert.equal(result.won, true, JSON.stringify(result));
+      assert.equal(result.ub, true, JSON.stringify(result));
+      assert.equal(result.nj, true, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  // Real occupancy (no mocked finder). Snake cells plus apple cells.
+  async function packBoard(page, { fresh = 0, poison = 5, timerFresh = 1, timerPoison = 50, coverAppleCells = false }) {
+    return page.evaluate(
+      ({ fresh, poison, timerFresh, timerPoison, coverAppleCells }) => {
+        const g = window.__remixGame;
+        const box = g.ka.oa;
+        const W = box.width;
+        const H = box.height;
+        const spots = [];
+        for (let i = 0; i < fresh + poison; i++) spots.push({ x: i, y: 0 });
+        const appleKeys = new Set(spots.map((p) => (p.x << 16) | p.y));
+        const body = [];
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const k = (x << 16) | y;
+            if (!coverAppleCells && appleKeys.has(k)) continue;
+            body.push({ x, y });
+          }
+        }
+        g.oa.ka = body;
+        g.wa.ka.length = 0;
+        spots.forEach((p, i) => {
+          const isFresh = i < fresh;
+          const t = isFresh ? timerFresh : timerPoison;
+          g.wa.ka.push({
+            pos: { x: p.x, y: p.y },
+            Oka: !isFresh,
+            burgerTimer: t,
+            burgerTimerMax: t,
+          });
+        });
+        g.nj = false;
+        g.lj = false;
+        g.ub = false;
+        window.__burgerStartOk = true;
+        window.burger_tick_logic();
+        return {
+          ub: !!g.ub,
+          nj: !!g.nj,
+          fresh: g.wa.ka.filter((a) => !a.Oka).length,
+          poison: g.wa.ka.filter((a) => a.Oka).length,
+          len: g.wa.ka.length,
+          legal: window.burger_find_spawn_pos(g),
+        };
+      },
+      { fresh, poison, timerFresh, timerPoison, coverAppleCells }
+    );
+  }
+
+  it("all poison on a packed board wins on the next tick", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 21, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.FIVE, size: SIZE.SMALL });
+      const result = await packBoard(h.page, { fresh: 0, poison: 5, timerPoison: 50 });
+      assert.equal(result.fresh, 0, JSON.stringify(result));
+      assert.equal(result.legal, null, JSON.stringify(result));
+      assert.equal(result.ub, true, JSON.stringify(result));
+      assert.equal(result.nj, true, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("last fresh apple expires with no room and wins", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 22, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.FIVE, size: SIZE.SMALL });
+      const result = await packBoard(h.page, {
+        fresh: 1,
+        poison: 4,
+        timerFresh: 1,
+        timerPoison: 50,
+      });
+      assert.equal(result.fresh, 0, JSON.stringify(result));
+      assert.equal(result.poison, 5, JSON.stringify(result));
+      assert.equal(result.ub, true, JSON.stringify(result));
+      assert.equal(result.nj, true, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("poison despawn on a board the snake already fills still wins", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 23, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.FIVE, size: SIZE.SMALL });
+      const result = await packBoard(h.page, {
+        fresh: 0,
+        poison: 5,
+        timerPoison: 1,
+        coverAppleCells: true,
+      });
+      assert.equal(result.len, 0, JSON.stringify(result));
+      assert.equal(result.legal, null, JSON.stringify(result));
+      assert.equal(result.ub, true, JSON.stringify(result));
+      assert.equal(result.nj, true, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("all poison with a free cell does not win", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 24, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.ONE, size: SIZE.SMALL });
+      const result = await h.page.evaluate(() => {
+        const g = window.__remixGame;
+        const a = g.wa.ka[0];
+        a.Oka = true;
+        a.burgerTimer = 40;
+        a.burgerTimerMax = 40;
+        g.nj = false;
+        g.lj = false;
+        g.ub = false;
+        window.__burgerStartOk = true;
+        window.burger_tick_logic();
+        return {
+          ub: !!g.ub,
+          nj: !!g.nj,
+          fresh: g.wa.ka.filter((x) => !x.Oka).length,
+          legal: !!window.burger_find_spawn_pos(g),
+        };
+      });
+      assert.equal(result.fresh, 0, JSON.stringify(result));
+      assert.equal(result.legal, true, JSON.stringify(result));
+      assert.equal(result.ub, false, JSON.stringify(result));
+      assert.equal(result.nj, false, JSON.stringify(result));
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("despawn that frees a cell does not win", async () => {
+    const { launchHarness, COUNT, SIZE } = await import("../tools/harness.mjs");
+    const h = await launchHarness({ seed: 25, headless: true });
+    try {
+      await h.start({ mode: "burger", count: COUNT.ONE, size: SIZE.SMALL });
+      const result = await h.page.evaluate(() => {
+        const g = window.__remixGame;
+        const box = g.ka.oa;
+        const W = box.width;
+        const H = box.height;
+        // Far corner, so the late-game head ban (head stays at 0,0) does not
+        // treat the cell the poison frees as illegal.
+        const fx = W - 1;
+        const fy = H - 1;
+        const body = [];
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            if (x === fx && y === fy) continue;
+            body.push({ x, y });
+          }
+        }
+        g.oa.ka = body;
+        g.wa.ka.length = 1;
+        const a = g.wa.ka[0];
+        a.pos = { x: fx, y: fy };
+        a.Oka = true;
+        a.burgerTimer = 1;
+        a.burgerTimerMax = 5;
+        g.nj = false;
+        g.lj = false;
+        g.ub = false;
+        window.__burgerStartOk = true;
+        window.burger_tick_logic();
+        const legal = window.burger_find_spawn_pos(g);
+        return {
+          ub: !!g.ub,
+          nj: !!g.nj,
+          len: g.wa.ka.length,
+          legal: legal && { x: legal.x, y: legal.y },
+          expect: { x: fx, y: fy },
+        };
+      });
+      assert.equal(result.len, 0, JSON.stringify(result));
+      assert.deepEqual(result.legal, result.expect, JSON.stringify(result));
+      assert.equal(result.ub, false, JSON.stringify(result));
+      assert.equal(result.nj, false, JSON.stringify(result));
     } finally {
       await h.close();
     }

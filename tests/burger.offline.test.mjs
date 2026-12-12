@@ -1,5 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const burgerSrc = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/BurgerInit.js"),
+  "utf8"
+);
 
 /** Mirrors BurgerInit burger_timer_roll / burger_late_game formulas. */
 function timerRoll(width, height, snakeLength) {
@@ -52,6 +60,16 @@ describe("burger formulas (offline)", () => {
   it("late-game at L >= W*H - 5", () => {
     assert.equal(lateGame(84, 10, 9), false);
     assert.equal(lateGame(85, 10, 9), true);
+  });
+
+  it("v13 win is ub + nj, and a full poison board is rechecked after the tick", () => {
+    assert.match(burgerSrc, /game\.ub\s*=\s*true/);
+    assert.match(burgerSrc, /game\.nj\s*=\s*true/);
+    assert.match(burgerSrc, /burger_win_if_no_legal_spawn/);
+    assert.match(
+      burgerSrc,
+      /if \(!window\.burger_ended\(game\)\) window\.burger_win_if_no_legal_spawn\(game\)/
+    );
   });
 
   it("greyscale cache steps every 3 ticks and stays 0 until then", () => {

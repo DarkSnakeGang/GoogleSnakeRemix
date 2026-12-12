@@ -107,8 +107,11 @@ describe("Cat Mode (offline)", () => {
     const cat = read("src/CatInit.js");
     assert.match(cat, /w\s*\*\s*h\s*-\s*\(window\.CAT_SNAKE_START_LEN/);
     assert.match(cat, /cat_check_score_win\(g\)/);
-    // Under Slot, board-fill still wins — via slot_trigger_win (not nj+lj).
+    // Under Slot, board-fill still wins — via slot_trigger_win (not nj-only).
     assert.match(cat, /slot_trigger_win\(game\)/);
+    // Native v13 all-apples win is ub + nj. nj alone is death.
+    assert.match(cat, /game\.ub\s*=\s*true/);
+    assert.match(cat, /game\.nj\s*=\s*true/);
     // Sanity: known stock sizes
     assert.equal(10 * 9 - 3, 87);
     assert.equal(17 * 15 - 3, 252);
@@ -151,9 +154,11 @@ describe("Cat Mode (browser)", { skip: !runBrowser }, () => {
 
         g.nj = false;
         g.lj = false;
+        g.ub = false;
         g.Sh = expect - 1;
         const noWin = window.cat_check_score_win(g);
         const nj1 = !!g.nj;
+        const ub1 = !!g.ub;
         g.Sh = expect;
         const won = window.cat_check_score_win(g);
 
@@ -173,8 +178,10 @@ describe("Cat Mode (browser)", { skip: !runBrowser }, () => {
           expect,
           noWin,
           nj1,
+          ub1,
           won,
           nj2: !!g.nj,
+          ub2: !!g.ub,
           smallCap,
           largeCap,
           customCap,
@@ -184,8 +191,10 @@ describe("Cat Mode (browser)", { skip: !runBrowser }, () => {
       assert.equal(r.cap, 252, "normal board fill: " + JSON.stringify(r));
       assert.equal(r.noWin, false, JSON.stringify(r));
       assert.equal(r.nj1, false, JSON.stringify(r));
+      assert.equal(r.ub1, false, JSON.stringify(r));
       assert.equal(r.won, true, JSON.stringify(r));
       assert.equal(r.nj2, true, JSON.stringify(r));
+      assert.equal(r.ub2, true, "win flag ub, not a nj-only death: " + JSON.stringify(r));
       assert.equal(r.smallCap, 87, JSON.stringify(r));
       assert.equal(r.largeCap, 501, JSON.stringify(r));
       assert.equal(r.customCap, 141, JSON.stringify(r)); // 12×12−3

@@ -105,6 +105,9 @@ def rebuild_morepudding(dest):
         for path in (pudding, more_menu, visibility, more_init):
             with open(path, "r", encoding="utf-8") as f:
                 out.write(f.read())
+            # Upstream parts are not all newline-terminated. Gluing `}` to the
+            # next file's `window` is a syntax error (`}window.Visibility...`).
+            out.write("\n")
     print(f"Wrote rebuilt {dest} ({os.path.getsize(dest)} bytes)")
 
 

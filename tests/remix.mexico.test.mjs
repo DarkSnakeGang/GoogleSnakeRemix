@@ -20,6 +20,9 @@ describe("Mexico Mode (offline)", () => {
     assert.match(mx, /data:image\/png;base64,/);
     assert.match(mx, /isMexicoActive/);
     assert.match(mx, /mexico_trigger_win/);
+    // Native v13 all-apples win is ub + nj. nj alone is death.
+    assert.match(mx, /game\.ub\s*=\s*true/);
+    assert.match(mx, /game\.nj\s*=\s*true/);
     assert.match(mx, /mexico_place_mid_walls/);
     assert.match(mx, /mexico_find_spawn/);
     assert.match(mx, /mexico_constrain_new_apples/);
@@ -445,6 +448,7 @@ describe("Mexico Mode (browser)", { skip: !runBrowser }, () => {
         const g = window.__remixGame;
         g.nj = false;
         g.lj = false;
+        g.ub = false;
         g.wa.ka.length = 0;
         const orig = window.mexico_find_spawn;
         window.mexico_find_spawn = function () {
@@ -461,13 +465,13 @@ describe("Mexico Mode (browser)", { skip: !runBrowser }, () => {
               return 0;
             }
           );
-          return { nj: !!g.nj, lj: !!g.lj, len: g.wa.ka.length };
+          return { nj: !!g.nj, ub: !!g.ub, len: g.wa.ka.length };
         } finally {
           window.mexico_find_spawn = orig;
         }
       });
       assert.equal(winWhenEmpty.nj, true, JSON.stringify(winWhenEmpty));
-      assert.equal(winWhenEmpty.lj, true, JSON.stringify(winWhenEmpty));
+      assert.equal(winWhenEmpty.ub, true, JSON.stringify(winWhenEmpty));
 
       const winOccupiedHalf = await h.page.evaluate(() => {
         const g = window.__remixGame;
@@ -490,15 +494,16 @@ describe("Mexico Mode (browser)", { skip: !runBrowser }, () => {
         g.oa.ka = body;
         g.nj = false;
         g.lj = false;
+        g.ub = false;
         // Only one pair: illegal bottom → drop pair → empty → win.
         g.wa.ka.length = 0;
         g.wa.ka.push({ pos: { x: 2, y: 2 } });
         g.wa.ka.push({ pos: { x: 0, y: mid + 1 } });
         window.mexico_constrain_new_apples(g.wa, g.wa.ka.length);
-        return { nj: !!g.nj, lj: !!g.lj, len: g.wa.ka.length };
+        return { nj: !!g.nj, ub: !!g.ub, len: g.wa.ka.length };
       });
       assert.equal(winOccupiedHalf.nj, true, JSON.stringify(winOccupiedHalf));
-      assert.equal(winOccupiedHalf.lj, true, JSON.stringify(winOccupiedHalf));
+      assert.equal(winOccupiedHalf.ub, true, JSON.stringify(winOccupiedHalf));
       assert.equal(winOccupiedHalf.len, 0, JSON.stringify(winOccupiedHalf));
 
       // Stub find_spawn: fail bottom only; two pairs on board; constrain last pair only.
@@ -536,13 +541,14 @@ describe("Mexico Mode (browser)", { skip: !runBrowser }, () => {
         const g = window.__remixGame;
         g.nj = false;
         g.lj = false;
+        g.ub = false;
         g.wa.ka.length = 0;
         // Empty after a finished eat/respawn (tick path) — not mid-j4E.
         window.mexico_win_if_empty(g, g.wa);
-        return { nj: !!g.nj, lj: !!g.lj };
+        return { nj: !!g.nj, ub: !!g.ub };
       });
       assert.equal(winEmpty.nj, true, JSON.stringify(winEmpty));
-      assert.equal(winEmpty.lj, true, JSON.stringify(winEmpty));
+      assert.equal(winEmpty.ub, true, JSON.stringify(winEmpty));
 
       const reset = await h.page.evaluate(() => {
         window.mexico_reset_state();
@@ -797,6 +803,7 @@ describe("Mexico Mode (browser)", { skip: !runBrowser }, () => {
         g.oa.direction = "RIGHT";
         g.nj = false;
         g.lj = false;
+        g.ub = false;
         const sh0 = g.Sh | 0;
         for (let t = 0; t < 12 && (g.Sh | 0) === sh0 && !g.nj; t++) g.tick();
         // Park clear of the new mid-wall / packed bomb fruit.
@@ -827,6 +834,7 @@ describe("Mexico Mode (browser)", { skip: !runBrowser }, () => {
           sh: g.Sh | 0,
           nj: !!g.nj,
           lj: !!g.lj,
+          ub: !!g.ub,
           len: apples.length,
           tops: apples.filter((a) => a.half === "top").length,
           bots: apples.filter((a) => a.half === "bot").length,
@@ -841,6 +849,7 @@ describe("Mexico Mode (browser)", { skip: !runBrowser }, () => {
       assert.equal(after.sh, 1, JSON.stringify(after));
       assert.equal(after.nj, false, JSON.stringify(after));
       assert.equal(after.lj, false, JSON.stringify(after));
+      assert.equal(after.ub, false, JSON.stringify(after));
       assert.ok(after.len >= 2, JSON.stringify(after));
       assert.equal(after.len % 2, 0, JSON.stringify(after));
       assert.equal(after.tops, after.bots, JSON.stringify(after));

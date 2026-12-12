@@ -140,8 +140,9 @@ window.MexicoMod.alterSnakeCode = function (code) {
       if (typeof Q4E !== "undefined" && Q4E.rWd && Q4E.rWd.play) Q4E.rWd.play();
       else if (typeof ybF !== "undefined" && ybF.WIN) ybF.WIN.play();
     } catch (_e) {}
+    // Match native r7E===0 win: ub + nj. nj alone is death (Dc).
+    game.ub = true;
     game.nj = true;
-    game.lj = true;
     try {
       const score = game.Sh != null ? game.Sh : game.Oh;
       if (typeof A7E === "function") A7E(game.menu, 1400, score);

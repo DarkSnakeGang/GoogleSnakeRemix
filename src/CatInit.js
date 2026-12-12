@@ -348,7 +348,7 @@ window.CatMod.alterSnakeCode = function (code) {
     if (!game) return;
     if (game.nj || game.lj) return;
     // Slot Machine: same board-fill win, but use Slot's native-style path
-    // (gotAll + ub/nj + end menu). Plain nj+lj never opens the win screen.
+    // (gotAll + ub/nj + end menu). nj alone is a death, not an all-apples win.
     if (
       window.isSlotMachineActive &&
       window.isSlotMachineActive() &&
@@ -361,8 +361,9 @@ window.CatMod.alterSnakeCode = function (code) {
       if (typeof Q4E !== "undefined" && Q4E.rWd && Q4E.rWd.play) Q4E.rWd.play();
       else if (typeof ybF !== "undefined" && ybF.WIN) ybF.WIN.play();
     } catch (_e) {}
+    // Match native r7E===0 win: ub + nj. nj alone is death (Dc).
+    game.ub = true;
     game.nj = true;
-    game.lj = true;
     try {
       const score = game.Sh != null ? game.Sh : game.Oh;
       if (typeof A7E === "function") A7E(game.menu, 1400, score);
