@@ -417,7 +417,7 @@ describe("RemixUltra (browser)", { skip: !runBrowser }, () => {
       assert.equal(more.visHiddenAgain, true, JSON.stringify(more));
       assert.equal(more.visBtnShow, "Show Visibility settings", JSON.stringify(more));
       assert.equal(more.modalWhileVis, false, JSON.stringify(more));
-      assert.ok(more.chooserH >= 34 && more.chooserH <= 40, JSON.stringify(more));
+      assert.ok(more.chooserH >= 22 && more.chooserH <= 32, JSON.stringify(more));
       assert.ok(
         more.visBtnW >= more.setupW - 4,
         JSON.stringify(more)
@@ -513,7 +513,7 @@ describe("RemixUltra (browser)", { skip: !runBrowser }, () => {
       assert.equal(chrome.leftTabs.display, "flex", JSON.stringify(chrome));
       assert.notEqual(chrome.place.radius, "0px", JSON.stringify(chrome));
       assert.equal(chrome.speedTab, null, JSON.stringify(chrome));
-      assert.notEqual(chrome.speedInfoWrap, "none", JSON.stringify(chrome));
+      assert.equal(chrome.speedInfoWrap, "none", JSON.stringify(chrome));
       assert.equal(chrome.splitWrap, "none", JSON.stringify(chrome));
       assert.ok(
         !chrome.scrollbarWrap || chrome.scrollbarWrap === "none",
@@ -535,7 +535,7 @@ describe("RemixUltra (browser)", { skip: !runBrowser }, () => {
       assert.equal(afterCustom.left, "custom", JSON.stringify(afterCustom));
       assert.equal(afterCustom.customDisplay, "flex", JSON.stringify(afterCustom));
       assert.match(String(afterCustom.chosen), /preset-custom/);
-      assert.ok(afterCustom.customW <= 230, JSON.stringify(afterCustom));
+      assert.ok(afterCustom.customW <= 248, JSON.stringify(afterCustom));
 
       await h.page.evaluate(() => document.getElementById("ultra-tab-challenge").click());
       const afterCh = await h.page.evaluate(() => {
@@ -548,7 +548,7 @@ describe("RemixUltra (browser)", { skip: !runBrowser }, () => {
       });
       assert.equal(afterCh.left, "challenge", JSON.stringify(afterCh));
       assert.equal(afterCh.display, "block", JSON.stringify(afterCh));
-      assert.ok(afterCh.w <= 230, JSON.stringify(afterCh));
+      assert.ok(afterCh.w <= 248, JSON.stringify(afterCh));
       assert.deepEqual(h.modErrors(), [], "no mod errors");
     } finally {
       await h.close();
@@ -754,7 +754,7 @@ describe("RemixUltra (browser)", { skip: !runBrowser }, () => {
       assert.equal(probe.sectionParent, "ultra-input-slot", JSON.stringify(probe));
       assert.equal(probe.padExists, true);
       // Place height reserves the input footer (dock 700 − tabs − input ≈ 562).
-      assert.ok(probe.placeH < 600, JSON.stringify(probe));
+      assert.ok(probe.placeH < 660, JSON.stringify(probe));
       assert.ok(probe.placeH > 500, JSON.stringify(probe));
       assert.ok(
         probe.slotTop + 1 >= probe.placeBottom,

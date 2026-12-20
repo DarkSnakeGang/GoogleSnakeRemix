@@ -204,7 +204,9 @@ async function exerciseShuffle(h, name) {
   await openSettings(page);
   const shots = path.join("/opt/cursor/artifacts");
   fs.mkdirSync(shots, { recursive: true });
-  await page.screenshot({ path: path.join(shots, `${name}_shuffle_menu.png`) });
+  await page.screenshot({
+    path: path.join(shots, `${name}_${process.pid}_shuffle_menu.png`),
+  });
 
   const info = await page.evaluate(() => {
     const buttons = [...document.querySelectorAll('[jsname="qycu7d"]')];
@@ -261,7 +263,7 @@ async function exerciseShuffle(h, name) {
     }
   });
   await page.screenshot({
-    path: path.join(shots, `${name}_shuffle_modded_mode.png`),
+    path: path.join(shots, `${name}_${process.pid}_shuffle_modded_mode.png`),
   });
   const clip = await page.evaluate(() => {
     const row = document.getElementById("trophy");
@@ -278,7 +280,7 @@ async function exerciseShuffle(h, name) {
     };
   });
   await page.screenshot({
-    path: path.join(shots, `${name}_shuffle_mode_row.png`),
+    path: path.join(shots, `${name}_${process.pid}_shuffle_mode_row.png`),
     clip,
   });
 
@@ -296,7 +298,7 @@ async function exerciseShuffle(h, name) {
 
   await page.evaluate(() => window.ToggleRandom());
   await page.screenshot({
-    path: path.join(shots, `${name}_shuffle_disabled.png`),
+    path: path.join(shots, `${name}_${process.pid}_shuffle_disabled.png`),
   });
   const disabled = await page.evaluate(() => {
     const orig = document.querySelector('[jsname="qycu7d"]');

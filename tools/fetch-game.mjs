@@ -2,7 +2,7 @@
 /**
  * Cache game HTML + snake JS for a googlesnakemods.com version into .cache/
  * Usage: node tools/fetch-game.mjs [version]
- *   version defaults to "current"
+ *   version defaults to "13" on the v13 branch ( /v/current/ is now v14 )
  */
 import fs from "fs";
 import path from "path";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const CACHE = path.join(ROOT, ".cache");
-const version = process.argv[2] || "current";
+const version = process.argv[2] || "13";
 const base = `https://googlesnakemods.com/v/${version}/`;
 
 async function main() {
@@ -43,6 +43,26 @@ async function main() {
   const js = await jsRes.text();
   const jsPath = path.join(CACHE, `snake-${version}.js`);
   fs.writeFileSync(jsPath, js, "utf8");
+  // patchcheck and local tools read snake-current.js for this branch's game.
+  fs.writeFileSync(path.join(CACHE, "snake-current.js"), js, "utf8");
+
+  async function cacheUrl(url, destName) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${destName} ${res.status} ${url}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    fs.writeFileSync(path.join(CACHE, destName), buf);
+    return buf.length;
+  }
+  await cacheUrl(new URL("snake-loader.js", base).href, "snake-loader.js");
+  await cacheUrl(new URL("url-rules.js", base).href, "url-rules.js");
+  await cacheUrl(
+    "https://googlesnakemods.com/snake-mod-loader-web.js",
+    "snake-mod-loader-web.js"
+  );
+  await cacheUrl(
+    "https://googlesnakemods.com/snake-web-initial.js",
+    "snake-web-initial.js"
+  );
 
   const meta = {
     version,

@@ -1,6 +1,6 @@
 # GoogleSnakeRemix
 
-Remix Mod for Google Snake — adds **Chess Mode**, **Candy Mode**, **Burger Mode**, **Cat Mode**, and **Mexico Mode** on top of **More Pudding Mod**, targeting game **v13** (`googlesnakemods.com/v/current`).
+Remix Mod for Google Snake — adds **Chess Mode**, **Candy Mode**, **Burger Mode**, **Cat Mode**, and **Mexico Mode** on top of **More Pudding Mod**, targeting game **v13** (`googlesnakemods.com/v/13/`). `googlesnakemods.com/v/current/` now serves v14.
 
 ## Features
 
@@ -69,7 +69,7 @@ More Pudding already bundles Pudding Mod, Visibility Mod and More Menu Mod and r
 
 ## Load
 
-On [googlesnakemods.com](https://googlesnakemods.com/v/current/), use custom URL / Mod Loader pointing at:
+On [googlesnakemods.com/v/13/](https://googlesnakemods.com/v/13/), use custom URL / Mod Loader pointing at:
 
 `https://raw.githubusercontent.com/DarkSnakeGang/GoogleSnakeRemix/main/RemixMod.js`
 
@@ -149,10 +149,10 @@ Requires Node 18+ and Python 3.
 ```bash
 npm install                 # also installs Playwright Chromium
 python RemixBuilder.py     # or: npm run build
-npm run fetch-game         # cache game JS into .cache/
+npm run fetch-game         # cache game HTML/JS and loader assets into .cache/
 npm run check              # assert patch regexes still match
-npm test                   # offline unit tests (+ patchcheck)
-RUN_BROWSER_TESTS=1 npm test   # live browser suites (needs network)
+npm test                   # offline unit tests (+ patchcheck), parallel
+RUN_BROWSER_TESTS=1 npm test   # browser suites boot a local cached game shell
 npm run board              # ASCII dump Chess vs Portal → tools/fixtures/
 npm run capture            # dump original ChessMod on /v/3
 ```
@@ -161,7 +161,7 @@ npm run capture            # dump original ChessMod on /v/3
 
 | Path | Role |
 |------|------|
-| `tools/harness.mjs` | Playwright boot of `v/current` with local `RemixMod.js` |
+| `tools/harness.mjs` | Playwright boot of cached `v/13` with local `RemixMod.js` |
 | `tools/patchcheck.mjs` | Patch-target regex gate |
 | `tools/board.mjs` | Side-by-side board dump |
 | `tools/capture-v3.mjs` | Legacy ChessMod reference |
