@@ -149,10 +149,10 @@ Requires Node 18+ and Python 3.
 ```bash
 npm install                 # also installs Playwright Chromium
 python RemixBuilder.py     # or: npm run build
-npm run fetch-game         # cache game JS into .cache/
+npm run fetch-game         # cache game HTML/JS and loader assets into .cache/
 npm run check              # assert patch regexes still match
-npm test                   # offline unit tests (+ patchcheck)
-RUN_BROWSER_TESTS=1 npm test   # live browser suites (needs network)
+npm test                   # offline unit tests (+ patchcheck), parallel
+RUN_BROWSER_TESTS=1 npm test   # browser suites boot a local cached game shell
 npm run board              # ASCII dump Chess vs Portal → tools/fixtures/
 npm run capture            # dump original ChessMod on /v/3
 ```
@@ -161,7 +161,7 @@ npm run capture            # dump original ChessMod on /v/3
 
 | Path | Role |
 |------|------|
-| `tools/harness.mjs` | Playwright boot of `v/current` with local `RemixMod.js` |
+| `tools/harness.mjs` | Playwright boot of cached `v/current` with local `RemixMod.js` |
 | `tools/patchcheck.mjs` | Patch-target regex gate |
 | `tools/board.mjs` | Side-by-side board dump |
 | `tools/capture-v3.mjs` | Legacy ChessMod reference |

@@ -43,6 +43,26 @@ async function main() {
   const js = await jsRes.text();
   const jsPath = path.join(CACHE, `snake-${version}.js`);
   fs.writeFileSync(jsPath, js, "utf8");
+  // patchcheck and local tools read snake-current.js for this branch's game.
+  fs.writeFileSync(path.join(CACHE, "snake-current.js"), js, "utf8");
+
+  async function cacheUrl(url, destName) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${destName} ${res.status} ${url}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    fs.writeFileSync(path.join(CACHE, destName), buf);
+    return buf.length;
+  }
+  await cacheUrl(new URL("snake-loader.js", base).href, "snake-loader.js");
+  await cacheUrl(new URL("url-rules.js", base).href, "url-rules.js");
+  await cacheUrl(
+    "https://googlesnakemods.com/snake-mod-loader-web.js",
+    "snake-mod-loader-web.js"
+  );
+  await cacheUrl(
+    "https://googlesnakemods.com/snake-web-initial.js",
+    "snake-web-initial.js"
+  );
 
   const meta = {
     version,

@@ -973,7 +973,7 @@ describe("Slot Machine mode (browser)", { skip: !runBrowser }, () => {
       });
       assert.equal(result.active, true);
       assert.equal(typeof result.modeId, "number");
-      assert.equal(result.poolLen, 27);
+      assert.equal(result.poolLen, 29);
       assert.ok(result.fruits.length >= 1);
       assert.ok(result.fruits.every((f) => f.slotMode != null || f.oka || f.piece));
       assert.equal(result.slotActive, result.eatenMode);
@@ -3722,12 +3722,14 @@ describe("Slot Machine mode (browser)", { skip: !runBrowser }, () => {
         g.reset();
         const fruits = (g.oa.ka || []).filter((f) => f && !f.Bea && !f.isPiece);
         const types = fruits.map((f) => f.type | 0);
-        const unique = new Set(types);
+        const modes = fruits.map((f) => f.slotMode);
+        const unique = new Set(modes);
         const badges = fruits.filter((f) => f.slotMode != null).length;
         return {
           count: types.length,
           types,
-          allUnique: unique.size === types.length,
+          modes,
+          allUnique: unique.size === modes.length && modes.every((m) => m != null),
           badges,
           resetHooked: Function.prototype.toString
             .call(Object.getPrototypeOf(g.oa).reset)

@@ -1319,12 +1319,11 @@ test(
         (e) => e && /r7E ignore Fear ghosts/.test(e.text || e)
       );
       assert.deepEqual(patchMiss, [], "r7E Fear ghost skip must land");
-      const result = await h.page.evaluate(() => {
+      const result = await h.page.evaluate(async () => {
         const g = window.__remixGame;
         if (!g || !g.oa) return { ok: false, reason: "no game" };
-        const pair =
-          typeof window.__uaF === "function" ? window.__uaF : window.__l4E;
-        if (typeof pair === "function") pair(g.oa);
+        // start() already ran the native poison pair and Fear layout. Calling
+        // pair again re-rolls Bea and turns the laid-out ghosts back into fruit.
         if (typeof window.fear_initialize_layout === "function") {
           window.__fearLayoutReady = false;
           window.fear_initialize_layout(g);
@@ -1408,6 +1407,9 @@ test(
             refilled = true;
           }
         }
+        // Tally Fear defers the matching ghost wave to a microtask.
+        await Promise.resolve();
+        await Promise.resolve();
         const after = {
           total: g.oa.ka.length,
           fresh: g.oa.ka.filter((f) => f && !window.fear_is_ghost(f)).length,
@@ -1568,10 +1570,15 @@ test(
           g.settings.ka = index;
           window.fear_reset_state();
           g.oa.reset();
+          const native = (g.oa.ka || []).length;
           window.fear_rebuild_grid(g);
           const fruit = g.oa.ka || [];
           return {
             index,
+            native,
+            diceLike: !!(
+              window.remixIsDiceLike && window.remixIsDiceLike(index)
+            ),
             total: fruit.length,
             ghosts: fruit.filter((f) => window.fear_is_ghost(f)).length,
             fresh: fruit.filter(
@@ -1608,11 +1615,21 @@ test(
         [16, 2],
       ]);
       for (const row of rows) {
-        assert.equal(
-          row.total,
-          expectedTotals.get(row.index),
-          JSON.stringify(row)
-        );
+        // Dice/Bomb native openings vary with the seeded roll; Fear doubles
+        // whatever native planted (fresh fruit + matching ghosts).
+        // Tally native reset plants two fruits per index; Fear keeps that
+        // native total by turning each twin into the indexed ghost.
+        const diceLike = row.index === 4 || row.index === 5 || row.diceLike;
+        const expected = diceLike
+          ? row.native * 2
+          : row.index === 6
+            ? row.native
+            : expectedTotals.get(row.index);
+        if (diceLike) {
+          assert.ok(row.fresh >= 1, JSON.stringify(row));
+          assert.equal(row.fresh, row.native, JSON.stringify(row));
+        }
+        assert.equal(row.total, expected, JSON.stringify(row));
         assert.ok(
           Math.abs(row.ghosts - row.fresh) <= 1,
           JSON.stringify(row)

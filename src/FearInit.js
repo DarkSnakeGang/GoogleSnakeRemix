@@ -407,6 +407,27 @@ window.fear_initialize_layout = function fear_initialize_layout(game) {
       // Tally/Dice/Bomb open with indexed fruit only. Ghosts are filled once
       // via fear_wave_ghost_fill — do not half-convert the plant in place.
       window.__fearWaveGhostFill = true;
+      if (ka === 6) {
+        // Native tally reset plants two fruits per index. Keep one edible and
+        // turn the twin into that index's ghost so the opening total stays
+        // equal to the native plant.
+        const seenSeq = {};
+        let pairedTwins = 0;
+        for (let i = 0; i < list.length; i++) {
+          const fruit = list[i];
+          if (!fruit || window.fear_is_ghost(fruit)) continue;
+          const seq = fruit.sequenceNumber | 0;
+          if (seq <= 0) continue;
+          if (seenSeq[seq]) {
+            fruit.__fearGhost = true;
+            fruit.Bea = false;
+            pairedTwins++;
+          } else {
+            seenSeq[seq] = true;
+          }
+        }
+        if (pairedTwins > 0) window.__fearWaveGhostFill = false;
+      }
     } else {
       // Stable ModeRegistry ids can make native l4E see "fear" rather than 10.
       // If native made no poison at all, repair the paired layout in place.
@@ -1191,6 +1212,21 @@ window.fear_spawn_one_ghost = function fear_spawn_one_ghost(mgr, nativeTopUp) {
   return 1;
 };
 
+/**
+ * Fear clones Poison, so native t7E plants a twin for every fruit and then
+ * pairs the whole apple list. Leftover ghosts make that pairing cross the new
+ * twins, which leaves duplicate indices and a short ghost wave. Drop the
+ * previous wave's ghosts before the native plant so the twins pair cleanly;
+ * Fear then captures one ghost per index.
+ */
+window.fear_prepare_wave_refill = function fear_prepare_wave_refill(game) {
+  const g = game || window.__remixGame;
+  if (!g || !window.isFearActive || !window.isFearActive()) return 0;
+  const mgr = g.oa && g.oa.ka ? g.oa : g.wa;
+  if (!mgr || !mgr.ka) return 0;
+  return window.fear_remove_all_ghosts(mgr);
+};
+
 window.fear_remove_all_ghosts = function fear_remove_all_ghosts(mgr) {
   const list = (mgr && mgr.ka) || null;
   if (!list) return 0;
@@ -1857,12 +1893,12 @@ window.FearMod.alterSnakeCode = function (code) {
   fearReplace(
     "expose native t7E",
     /,psF=function\(([^)]*)\)\{/,
-    ",psF=window.__fearT7E=window.t7E=function($1){if(window.isFearActive&&window.isFearActive())window.__fearWaveGhostFill=!0;"
+    ",psF=window.__fearT7E=window.t7E=function($1){if(window.isFearActive&&window.isFearActive()){window.__fearWaveGhostFill=!0;try{window.fear_prepare_wave_refill&&window.fear_prepare_wave_refill($1);}catch(_fw){}}"
   ) ||
     fearReplace(
       "expose native t7E (spaced)",
       /,\s*psF\s*=\s*function\s*\(([^)]*)\)\s*\{/,
-      ",psF=window.__fearT7E=window.t7E=function($1){if(window.isFearActive&&window.isFearActive())window.__fearWaveGhostFill=!0;"
+      ",psF=window.__fearT7E=window.t7E=function($1){if(window.isFearActive&&window.isFearActive()){window.__fearWaveGhostFill=!0;try{window.fear_prepare_wave_refill&&window.fear_prepare_wave_refill($1);}catch(_fw){}}"
     );
 
   // Treat full Fear / Fear blender as native Poison for pair counts and refill.

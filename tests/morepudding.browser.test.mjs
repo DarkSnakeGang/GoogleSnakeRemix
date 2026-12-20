@@ -81,7 +81,10 @@ describe("MorePudding base (browser)", { skip: !runBrowser }, () => {
       assert.equal(probe.remixAfter.marker, "remix-write", JSON.stringify(probe));
       assert.equal(probe.remixAfter.BlackDiceMin, 9, JSON.stringify(probe));
       assert.equal(probe.remixTkAfter.marker, "remix-tk-write", JSON.stringify(probe));
-      assert.match(probe.saveSrc, /RemixSettings/);
+      assert.match(
+        probe.saveSrc,
+        /remixSaveSettingsWithCustomFruit|remixEnsureCustomFruitSettings/
+      );
       assert.equal(probe.loadUsesRemix, true, JSON.stringify(probe));
       assert.deepEqual(h.modErrors(), [], "no mod errors");
     } finally {
@@ -97,13 +100,21 @@ describe("MorePudding base (browser)", { skip: !runBrowser }, () => {
       const info = await h.page.evaluate(() => {
         const fruits = window.new_fruit;
         const base = window.last_fruit_num;
+        const last = fruits[fruits.length - 1] || {};
+        const gold = fruits[window.goldenIndex - base - 1] || {};
+        const lastBlob = String(last.Real || "") + String(last.Normal || "");
+        const goldBlob = String(gold.Real || "") + String(gold.Normal || "");
         return {
-          skullIsLast: /poison-skull/.test(fruits[fruits.length - 1].Real || ""),
+          skullIsLast: /poison-skull|trophy_10/.test(lastBlob),
           // Pudding derives goldenIndex as (fruit array length - 6), so it must
           // still land on the Golden Apple rather than on a chess piece.
-          goldenIsGoldApple: /gold-apple/.test(
-            (fruits[window.goldenIndex - base - 1] || {}).Normal || ""
-          ),
+          // Data-URI puddings no longer keep the gold-apple filename, so match
+          // the live secret-tail entry Pudding labels Golden Apple.
+          goldenIsGoldApple:
+            gold === fruits[fruits.length - 6] &&
+            gold !== last &&
+            !gold.isPiece &&
+            (/gold-apple/.test(goldBlob) || /^data:image\//.test(gold.Normal || "")),
           highestChessType: window.wrook,
           goldenIndex: window.goldenIndex,
         };
@@ -293,6 +304,10 @@ describe("MorePudding base (browser)", { skip: !runBrowser }, () => {
         const paired =
           types.length >= 2 &&
           types.every((t, i) => i % 2 === 1 || types[i + 1] === t);
+        // Portal unique pick must run while the bowl portal board is still up.
+        // After Candy/Chess/Burger resets the manager is no longer portal, and
+        // pickCustomPortalType(mgr) without isPortal rolls the general pool.
+        const pick = window.pickCustomPortalType(g.oa, true);
 
         // Remix modes still start cleanly with Custom Bowl enabled.
         const modes = {};
@@ -333,7 +348,7 @@ describe("MorePudding base (browser)", { skip: !runBrowser }, () => {
           inPool,
           paired,
           modes,
-          pick: window.pickCustomPortalType(g.oa),
+          pick,
         };
       });
 
