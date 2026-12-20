@@ -908,6 +908,16 @@ window.ultraPatchChallengeSpeedrunWin = function ultraPatchChallengeSpeedrunWin(
       return code.replace(patterns[i], repl);
     }
   }
+  // Slot Machine appends `&&!(...)` to the win condition before Ultra patches.
+  const slotted =
+    /if\((\w+)\(this\)===0([^{]*?)\)\{(\w+)\.WIN\.play\(\);([\s\S]*?)this\.(\w+)=this\.(\w+)=!0;([\s\S]*?)this\.Mb=this\.ticks\}else if/;
+  if (code.match(slotted)) {
+    return code.replace(
+      slotted,
+      "if($1(this)===0$2){if(window.tryChallengeSpeedrunAdvance&&window.tryChallengeSpeedrunAdvance(this)){this.$5=this.$6=!0;}else{$3.WIN.play();$4this.$5=this.$6=!0;$7this.Mb=this.ticks}}else if"
+    );
+  }
+  console.error("RemixUltraMod: failed to patch Challenge Speedrun win");
   return code;
 };
 

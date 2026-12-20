@@ -806,13 +806,14 @@ describe("Mexico Mode (browser)", { skip: !runBrowser }, () => {
         g.ub = false;
         const sh0 = g.Sh | 0;
         for (let t = 0; t < 12 && (g.Sh | 0) === sh0 && !g.nj; t++) g.tick();
-        // Park clear of the new mid-wall / packed bomb fruit.
+        // Park clear of the new mid-wall / packed bomb fruit. Do not tick:
+        // a packed bomb board can put the next fruit on the park step, and
+        // that extra eat is not part of the first-apple check.
         for (let i = 0; i < g.oa.ka.length; i++) {
           g.oa.ka[i].x = 1;
           g.oa.ka[i].y = 1;
         }
         g.oa.direction = "RIGHT";
-        if (!g.nj) g.tick();
         const apples = (g.wa.ka || []).map((a) => ({
           y: a.pos.y,
           half: a.pos.y < mid ? "top" : a.pos.y > mid ? "bot" : "mid",

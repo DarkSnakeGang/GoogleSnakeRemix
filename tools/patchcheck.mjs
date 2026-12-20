@@ -13,6 +13,7 @@ const ROOT = path.resolve(__dirname, "..");
 function loadGameCode() {
   const candidates = [
     path.join(ROOT, ".cache", "snake-current.js"),
+    path.join(ROOT, ".cache", "snake-13.js"),
     path.join(
       process.env.TEMP || "/tmp",
       "snake-mod-research",

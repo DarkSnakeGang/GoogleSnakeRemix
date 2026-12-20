@@ -1,6 +1,7 @@
 /**
- * Playwright harness: boot googlesnakemods.com/v/current with local RemixMod.js
- * via ModLoader customUrl localStorage + route fulfillment.
+ * Playwright harness: boot a locally cached googlesnakemods.com/v/13 shell
+ * with local RemixMod.js via ModLoader customUrl localStorage + route fulfillment.
+ * Set SNAKE_USE_LIVE=1 to boot the live site instead.
  */
 import fs from "fs";
 import path from "path";
@@ -74,6 +75,82 @@ function startModServer(modPath, urlName) {
   });
 }
 
+const GAME_VERSION = "13";
+const LIVE_BASE = `https://googlesnakemods.com/v/${GAME_VERSION}/`;
+
+async function downloadTo(url, dest) {
+  if (fs.existsSync(dest) && fs.statSync(dest).size > 0) return;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`fetch ${res.status} ${url}`);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const tmp = `${dest}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+  fs.renameSync(tmp, dest);
+}
+
+async function ensureLocalGameCache() {
+  const cache = path.join(ROOT, ".cache");
+  fs.mkdirSync(cache, { recursive: true });
+  await downloadTo(LIVE_BASE, path.join(cache, `index-${GAME_VERSION}.html`));
+  await downloadTo(
+    new URL("snake-loader.js", LIVE_BASE).href,
+    path.join(cache, "snake-loader.js")
+  );
+  await downloadTo(
+    new URL("url-rules.js", LIVE_BASE).href,
+    path.join(cache, "url-rules.js")
+  );
+  await downloadTo(
+    new URL("snake.js", LIVE_BASE).href,
+    path.join(cache, "snake-current.js")
+  );
+  await downloadTo(
+    "https://googlesnakemods.com/snake-mod-loader-web.js",
+    path.join(cache, "snake-mod-loader-web.js")
+  );
+  await downloadTo(
+    "https://googlesnakemods.com/snake-web-initial.js",
+    path.join(cache, "snake-web-initial.js")
+  );
+  return cache;
+}
+
+function startGameServer(cacheDir) {
+  const files = {
+    [`/v/${GAME_VERSION}`]: [`index-${GAME_VERSION}.html`, "text/html; charset=utf-8"],
+    [`/v/${GAME_VERSION}/`]: [`index-${GAME_VERSION}.html`, "text/html; charset=utf-8"],
+    [`/v/${GAME_VERSION}/snake-loader.js`]: ["snake-loader.js", "application/javascript; charset=utf-8"],
+    [`/v/${GAME_VERSION}/url-rules.js`]: ["url-rules.js", "application/javascript; charset=utf-8"],
+    [`/v/${GAME_VERSION}/snake.js`]: ["snake-current.js", "application/javascript; charset=utf-8"],
+    "/snake-mod-loader-web.js": ["snake-mod-loader-web.js", "application/javascript; charset=utf-8"],
+    "/snake-web-initial.js": ["snake-web-initial.js", "application/javascript; charset=utf-8"],
+  };
+  const server = http.createServer((req, res) => {
+    const url = (req.url || "/").split("?")[0];
+    const hit = files[url];
+    if (!hit) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    const body = fs.readFileSync(path.join(cacheDir, hit[0]));
+    res.writeHead(200, {
+      "Content-Type": hit[1],
+      "Cache-Control": "no-store",
+    });
+    res.end(body);
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      resolve({
+        server,
+        baseUrl: `http://127.0.0.1:${port}/v/${GAME_VERSION}/`,
+      });
+    });
+  });
+}
+
 export function ultraHarnessOpts(extra = {}) {
   return {
     modFile: "RemixUltraMod.js",
@@ -99,7 +176,21 @@ export async function launchHarness(opts = {}) {
   }
 
   const { server, customUrl } = await startModServer(modPath, modFile);
-  const browser = await chromium.launch({ headless });
+  let gameServer = null;
+  let baseUrl =
+    process.env.SNAKE_USE_LIVE === "1"
+      ? process.env.SNAKE_BASE_URL || LIVE_BASE
+      : null;
+  if (!baseUrl) {
+    const cacheDir = await ensureLocalGameCache();
+    const local = await startGameServer(cacheDir);
+    gameServer = local.server;
+    baseUrl = local.baseUrl;
+  }
+  const browser = await chromium.launch({
+    headless,
+    args: ["--disable-dev-shm-usage"],
+  });
   const context = await browser.newContext();
   const page = await context.newPage();
 
@@ -137,14 +228,17 @@ export async function launchHarness(opts = {}) {
           customUrl: url,
         })
       );
-      let s = seedVal >>> 0;
-      Math.random = function () {
-        s |= 0;
-        s = (s + 0x6d2b79f5) | 0;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      window.__harnessReseed = function (seedVal) {
+        let s = seedVal >>> 0;
+        Math.random = function () {
+          s |= 0;
+          s = (s + 0x6d2b79f5) | 0;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
       };
+      window.__harnessReseed(seedVal);
     },
     {
       url: customUrl,
@@ -154,10 +248,20 @@ export async function launchHarness(opts = {}) {
     }
   );
 
-  await page.goto(process.env.SNAKE_BASE_URL || "https://googlesnakemods.com/v/current/", {
-    waitUntil: "domcontentloaded",
-    timeout: 120000,
-  });
+  let lastGotoErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await page.goto(baseUrl, {
+        waitUntil: "domcontentloaded",
+        timeout: 180000,
+      });
+      lastGotoErr = null;
+      break;
+    } catch (err) {
+      lastGotoErr = err;
+    }
+  }
+  if (lastGotoErr) throw lastGotoErr;
 
   await page.waitForFunction(
     ({ text, api }) =>
@@ -167,6 +271,11 @@ export async function launchHarness(opts = {}) {
     { text: indicator, api: customModName },
     { timeout: 120000 }
   );
+  // PauseMod clears pauseGame during boot. Freeze ticks as soon as the mod is
+  // up so a live frame cannot race the harness start path.
+  await page.evaluate(() => {
+    window.pauseGame = true;
+  });
 
   const api = {
     page,
@@ -207,35 +316,81 @@ export async function launchHarness(opts = {}) {
             (visible || plays[plays.length - 1] || plays[0])?.click();
           });
 
-        for (let attempt = 0; attempt < 3; attempt++) {
-          if (await page.evaluate(() => !!window.__remixGame)) return;
+        // __remixGame is exposed while the title menu is still open. Arrow keys
+        // then move the menu, not the snake. Play is started only once the menu
+        // hides; Enter/Space/R do that, ArrowRight does not.
+        const playStarted = () =>
+          page.evaluate(() => {
+            if (!window.__remixGame) return false;
+            const menu = document.querySelector(".wjOYOd");
+            if (!menu) return true;
+            const style = getComputedStyle(menu);
+            return style.visibility === "hidden" || style.display === "none";
+          });
+
+        for (let attempt = 0; attempt < 4; attempt++) {
+          if (await playStarted()) return;
           await clickPlay();
           await page.waitForTimeout(400);
-          await page.keyboard.press("ArrowRight");
+          if (!(await playStarted())) await page.keyboard.press("Enter");
           try {
-            await page.waitForFunction(() => !!window.__remixGame, null, {
-              timeout: 45000,
-            });
+            await page.waitForFunction(
+              () => {
+                if (!window.__remixGame) return false;
+                const menu = document.querySelector(".wjOYOd");
+                if (!menu) return true;
+                const style = getComputedStyle(menu);
+                return style.visibility === "hidden" || style.display === "none";
+              },
+              null,
+              { timeout: 45000 }
+            );
             return;
           } catch (err) {
-            if (attempt === 2) throw err;
-            await page.reload({ waitUntil: "domcontentloaded", timeout: 120000 });
+            if (attempt === 3) throw err;
+            try {
+              await page.reload({
+                waitUntil: "domcontentloaded",
+                timeout: 180000,
+              });
+            } catch (_reloadErr) {
+              let recovered = false;
+              for (let g = 0; g < 3 && !recovered; g++) {
+                try {
+                  await page.goto(baseUrl, {
+                    waitUntil: "domcontentloaded",
+                    timeout: 180000,
+                  });
+                  recovered = true;
+                } catch (_gotoErr) {}
+              }
+              if (!recovered) throw err;
+            }
             await page.waitForFunction(
               ({ text, api }) =>
                 !!document.body?.innerText?.includes(text) ||
                 window.CHESS_MODE != null ||
                 window[api],
               { text: indicator, api: customModName },
-              { timeout: 120000 }
+              { timeout: 180000 }
             );
+            // Reload re-runs PauseMod boot, which clears pauseGame.
+            await page.evaluate(() => {
+              window.pauseGame = true;
+            });
           }
         }
       };
 
       await bootGame();
 
-      return page.evaluate(
-        ({ mode, count, speed, size }) => {
+      const started = await page.evaluate(
+        ({ mode, count, speed, size, seed }) => {
+          // Boot timing can consume Math.random before the test starts. Reset
+          // the seeded stream so the same seed always plants the same board.
+          if (typeof window.__harnessReseed === "function") {
+            window.__harnessReseed(seed);
+          }
           let modeId = mode;
           if (mode === "chess") modeId = window.CHESS_MODE;
           if (mode === "candy") modeId = window.CANDY_MODE;
@@ -281,6 +436,20 @@ export async function launchHarness(opts = {}) {
                 : window.__l4E;
             if (typeof pair === "function") pair(g.wa);
           }
+          // The reset above re-arms Burger's "sanitize on first tick". Whether a
+          // live game tick runs before the test edits timers is a race, so do
+          // that first-tick sanitize here.
+          if (
+            window.isBurgerActive &&
+            window.isBurgerActive() &&
+            typeof window.burger_sanitize_start === "function"
+          ) {
+            window.burger_sanitize_start(g.wa, g);
+            window.__burgerStartOk = true;
+          }
+          // Freeze the live animation loop so timer/layout assertions are
+          // deterministic. Explicit g.tick() still advances the game.
+          window.pauseGame = true;
           window.appleArray = g.wa.ka;
 
           return {
@@ -293,8 +462,19 @@ export async function launchHarness(opts = {}) {
             poisons: g.wa.ka.filter((a) => a.Oka || a.nla).length,
           };
         },
-        { mode, count, speed, size }
+        { mode, count, speed, size, seed }
       );
+      // Fear classifies the opening plant on the first grid build. Returning
+      // before that lets a later poison pair() rewrite which fruit are ghosts.
+      if (mode === "fear") {
+        await page.waitForFunction(() => window.__fearLayoutReady === true, null, {
+          timeout: 15000,
+        });
+        await page.evaluate(() => {
+          window.pauseGame = true;
+        });
+      }
+      return started;
     },
 
     async waitForGame(timeout = 30000) {
@@ -384,7 +564,12 @@ export async function launchHarness(opts = {}) {
 
     async close() {
       await browser.close();
+      server.closeAllConnections?.();
       await new Promise((r) => server.close(r));
+      if (gameServer) {
+        gameServer.closeAllConnections?.();
+        await new Promise((r) => gameServer.close(r));
+      }
     },
   };
 
