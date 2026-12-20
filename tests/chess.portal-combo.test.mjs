@@ -263,6 +263,14 @@ describe("Chess + Portal combo (browser)", { skip: !runBrowser }, () => {
         g.Yc.direction = "RIGHT";
         const a0 = g.oa.ka[0];
         const a1 = g.oa.ka[1];
+        if (!a0 || !a1) {
+          return {
+            teleported: false,
+            combo: window.chess_portal_combo && window.chess_portal_combo(),
+            missingTwin: true,
+            apples: g.oa.ka.length,
+          };
+        }
         const twinPos = { x: a1.pos.x, y: a1.pos.y };
         a0.pos.x = head.x + 1;
         a0.pos.y = head.y;
@@ -273,6 +281,7 @@ describe("Chess + Portal combo (browser)", { skip: !runBrowser }, () => {
           combo: window.chess_portal_combo && window.chess_portal_combo(),
         };
       });
+      assert.equal(portal.missingTwin, undefined, JSON.stringify(portal));
       assert.equal(portal.combo, false, JSON.stringify(portal));
       assert.equal(portal.teleported, true, JSON.stringify(portal));
 
@@ -285,6 +294,14 @@ describe("Chess + Portal combo (browser)", { skip: !runBrowser }, () => {
         window.shield_empty_all && window.shield_empty_all();
         const eaten = g.oa.ka[0];
         const twin = g.oa.ka[1];
+        if (!eaten || !twin) {
+          return {
+            combo: window.chess_portal_combo && window.chess_portal_combo(),
+            missingTwin: true,
+            apples: g.oa.ka.length,
+            pieces: g.oa.ka.filter((a) => a && a.isPiece).length,
+          };
+        }
         // Keep twin far from the step cell so a normal step cannot look like a warp.
         twin.pos.x = 0;
         twin.pos.y = 0;
@@ -304,6 +321,7 @@ describe("Chess + Portal combo (browser)", { skip: !runBrowser }, () => {
           stepped: after.x === before.x + 1 && after.y === before.y,
         };
       });
+      assert.equal(chess.missingTwin, undefined, JSON.stringify(chess));
       assert.equal(chess.combo, false, JSON.stringify(chess));
       assert.equal(chess.head_state, "bishop", JSON.stringify(chess));
       assert.equal(chess.teleportedToTwin, false, JSON.stringify(chess));

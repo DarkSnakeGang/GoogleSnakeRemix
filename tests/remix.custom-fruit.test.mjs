@@ -410,9 +410,9 @@ describe("Custom fruit (browser)", { skip: !runBrowser }, () => {
       assert.equal(probe.applied, true, JSON.stringify(probe));
       assert.match(probe.status, /applied/i, JSON.stringify(probe));
       assert.ok(probe.menuIdx >= 0, JSON.stringify(probe));
-      assert.match(
+      assert.equal(
         probe.menuSrc || "",
-        /modloader-icon/,
+        await h.page.evaluate(() => window.CUSTOM_FRUIT_ICON),
         "menu stays modloader: " + JSON.stringify(probe)
       );
       assert.match(
@@ -434,7 +434,7 @@ describe("Custom fruit (browser)", { skip: !runBrowser }, () => {
       assert.equal(probe.noLoadBtn, true, JSON.stringify(probe));
       assert.equal(probe.hasPresetSelect, true, JSON.stringify(probe));
       assert.ok(
-        /repeat\(\s*3/.test(probe.gridCols || ""),
+        /repeat\(\s*4/.test(probe.gridCols || ""),
         JSON.stringify(probe)
       );
     } finally {
@@ -524,8 +524,18 @@ describe("Custom fruit (browser)", { skip: !runBrowser }, () => {
           ),
         };
       });
-      assert.match(probe.fruitNormal, /blackberries/);
-      assert.match(probe.poisonNormal, /poison-ghost\.png/);
+      assert.equal(
+        probe.fruitNormal,
+        await h.page.evaluate(
+          () => window.remixCustomFruitPresetById("blackberries").normal
+        )
+      );
+      assert.equal(
+        probe.poisonNormal,
+        await h.page.evaluate(
+          () => window.remixCustomPoisonPresetById("blinky-poison").poisonNormal
+        )
+      );
       assert.equal(probe.fruitApplied, true, JSON.stringify(probe));
       assert.equal(probe.poisonApplied, true, JSON.stringify(probe));
       assert.equal(probe.poisonToggle, false, JSON.stringify(probe));
@@ -718,6 +728,15 @@ describe("Custom fruit (browser)", { skip: !runBrowser }, () => {
           bbishop: window.bbishop,
           entryNormal: entry && entry.Normal,
           nextNormal: next && next.Normal,
+          nextIsFearGhost: !!(
+            next &&
+            (next.__fearGhostFruit ||
+              (window.FEAR_GHOST_TYPE != null &&
+                window.CUSTOM_FRUIT_TYPE + 1 === window.FEAR_GHOST_TYPE))
+          ),
+          chessAfterCustom:
+            typeof window.bbishop === "number" &&
+            window.CUSTOM_FRUIT_TYPE < window.bbishop,
           fruitIndexMapsCustom: fruitIndex === idx,
           notChessType: window.CUSTOM_FRUIT_TYPE !== window.bbishop,
           boardTypes,
@@ -752,10 +771,15 @@ describe("Custom fruit (browser)", { skip: !runBrowser }, () => {
         "custom type must precede black bishop: " + JSON.stringify(probe)
       );
       assert.match(probe.entryNormal || "", /^data:image\/png/, JSON.stringify(probe));
-      assert.match(
-        probe.nextNormal || "",
-        /\/bb\.png|bbishop|Chess-bishop/i,
-        "slot after custom should be black bishop: " + JSON.stringify(probe)
+      assert.equal(
+        probe.nextIsFearGhost,
+        true,
+        "slot after custom should be Fear ghost: " + JSON.stringify(probe)
+      );
+      assert.equal(
+        probe.chessAfterCustom,
+        true,
+        "chess pieces should follow custom fruit: " + JSON.stringify(probe)
       );
       assert.equal(probe.boardUsesCustom, true, JSON.stringify(probe));
       assert.equal(probe.atlasPatched, true, JSON.stringify(probe));
@@ -797,7 +821,11 @@ describe("Custom fruit (browser)", { skip: !runBrowser }, () => {
             skull && skull.closest("#ultra-settings-page-play")
           ),
           defaultNormal: entry && entry.Normal,
-          menuIsModloader: !!(menu && /modloader-icon/.test(menu.src)),
+          menuIsModloader: !!(
+            menu &&
+            (menu.src === window.CUSTOM_FRUIT_ICON ||
+              /modloader-icon/.test(menu.src))
+          ),
           customPoison: !!window.pudding_settings.CustomPoison,
           poisonChecked: !!(poison && poison.checked),
           atlasPath:
@@ -809,17 +837,23 @@ describe("Custom fruit (browser)", { skip: !runBrowser }, () => {
       assert.equal(probe.poisonOnPoisonTab, true, JSON.stringify(probe));
       assert.equal(probe.poisonNotOnPlay, true, JSON.stringify(probe));
       assert.equal(probe.skullStillOnPlay, true, JSON.stringify(probe));
-      assert.match(
+      assert.equal(
         probe.defaultNormal || "",
-        /pacman-ghost|ghost/,
+        await h.page.evaluate(() => {
+          const ghost = window.remixCustomFruitPresetById("pacman-ghost");
+          return (ghost && ghost.normal) || "";
+        }),
         JSON.stringify(probe)
       );
       assert.equal(probe.menuIsModloader, true, JSON.stringify(probe));
       assert.equal(probe.customPoison, false, JSON.stringify(probe));
       assert.equal(probe.poisonChecked, false, JSON.stringify(probe));
-      assert.match(
+      assert.equal(
         probe.atlasPath || "",
-        /pacman-ghost|ghost/,
+        await h.page.evaluate(() => {
+          const ghost = window.remixCustomFruitPresetById("pacman-ghost");
+          return (ghost && ghost.normal) || "";
+        }),
         "board atlas defaults to ghost: " + JSON.stringify(probe)
       );
       assert.doesNotMatch(
